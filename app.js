@@ -615,9 +615,15 @@ const ACCESSIBILITY_OPTIONS = [
 // nothing about the way in, so they don't count.
 function hasStepFreeAccess(artist) {
   // "no elevator" / "no ramp" mention the words but mean the opposite.
+  // A ramp or lift that only exists "on request" or "might be" there isn't a
+  // step-free way in, so those mentions are dropped before checking.
+  const way = '(?:ramp|elevator|chair ?lift|lift)s?';
+  const maybe = '(?:on|upon|by) request|if (?:you )?(?:ask|request)|ask (?:ahead|for|at)|may be|might be|could be|can be arranged|when requested';
   const text = String(artist.accessibilityNotes || '')
     .toLowerCase()
-    .replace(/\b(?:no|without|isn't an?|is no) (?:elevator|ramp)\b/g, ' ');
+    .replace(/\b(?:no|without|isn't an?|is no) (?:elevator|ramp)\b/g, ' ')
+    .replace(new RegExp(`\\b${way}\\b[^.;]{0,60}\\b(?:${maybe})\\b`, 'g'), ' ')
+    .replace(new RegExp(`\\b(?:${maybe})\\b[^.;]{0,40}\\b${way}\\b`, 'g'), ' ');
   const saysNotAccessible = /not wheelchair accessible|not accessible|no wheelchair/.test(text);
   const hasWayAroundStairs = /\bramp\b|\belevator\b|chair ?lift|\blift\b/.test(text);
   const stairsInTheWay = /stairs required|must climb|climb (?:one|a|\d+)|flight of stairs/.test(text);
