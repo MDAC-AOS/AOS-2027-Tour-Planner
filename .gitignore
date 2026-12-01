@@ -11,3 +11,7 @@ Plan Your Day (standalone).html
 # QR sign samples and generator output — local working files, not part of the app
 qr-samples/
 qr-signs/
+
+# Original photo downloads from JotForm: large, and only used to make the resized
+# copies in assets/registrant-photos. Kept locally, never committed.
+jotform-originals/
