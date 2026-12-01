@@ -1532,6 +1532,14 @@ main {
   margin: 7px 0 0;
 }
 
+/* Small reminder line under a filter, e.g. where Accessibility info comes from. */
+.filter-note {
+  margin: 6px 2px 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: rgba(37, 53, 81, 0.6);
+}
+
 .privacy-note {
   margin: 14px 0 0;
   font-size: 0.74rem;

@@ -17,15 +17,15 @@ const state = {
   // means "no filter applied" (same as the old 'all' sentinel).
   // Wide layout sidebar: which filter sections are expanded. Group Type is
   // the tall one, but with Day it's what most people reach for first.
-  sidebarSections: { day: true, group: true, county: false, medium: false },
+  sidebarSections: { day: true, group: true, county: false, medium: false, accessibility: false },
   // Narrow layout only: whether the Filters panel under the search box is
   // expanded (collapsed by default so listings start near the top).
   filtersOpen: false,
   // `day` is 'all', 'Saturday' or 'Sunday' (a listing open both days matches
   // either); `newOnly` limits the list to first-year participants.
-  filters: { groupType: [], county: [], medium: [], search: '', day: 'all', newOnly: false },
+  filters: { groupType: [], county: [], medium: [], accessibility: [], search: '', day: 'all', newOnly: false },
   // Which mobile filter dropdown (if any) is currently open — 'county',
-  // 'medium', or null. A single value instead of two independent booleans
+  // 'medium', 'accessibility', or null. A single value instead of two independent booleans
   // so opening one always closes the other; see filterMultiSelect() below.
   openFilterPanel: null,
   // "Show all locations" on the map: pins outside the current filters
@@ -70,6 +70,8 @@ const el = {
   chipsGroupSide: document.getElementById('chips-group-side'),
   chipsCountySide: document.getElementById('chips-county-side'),
   chipsMediumSide: document.getElementById('chips-medium-side'),
+  chipsAccess: document.getElementById('chips-access'),
+  chipsAccessSide: document.getElementById('chips-access-side'),
   resetFiltersSide: document.getElementById('reset-filters-side'),
   railTabs: document.querySelectorAll('.rail-tabs__btn'),
   railPlanCount: document.getElementById('rail-plan-count'),
@@ -590,17 +592,61 @@ function isFirstYear(artist) {
   return parseInt(artist.tourParticipationCount, 10) === 1;
 }
 
+// Accessibility filter. What a studio or venue reported on the registration
+// form reaches us as one text string (checkbox answers plus their own note),
+// so each option below is worked out from that text. Only what a listing
+// actually says counts — a listing that says nothing is NOT assumed
+// accessible, so it simply isn't shown when the option is ticked.
+//
+// Unlike County and Medium (any of the ticked values), ticking several here
+// means the stop must have ALL of them — someone who needs a step-free
+// stop AND an accessible restroom wants both.
+const ACCESSIBILITY_OPTIONS = [
+  { value: 'Step-free access', test: hasStepFreeAccess },
+  { value: 'Accessible restroom', test: (artist) => /restroom \(accessible\)/i.test(artist.accessibilityNotes || '') },
+  { value: 'Service animals welcome', test: (artist) => /ada service animals allowed/i.test(artist.accessibilityNotes || '') },
+  { value: 'Sensory-friendly space', test: (artist) => /sensory-friendly space/i.test(artist.accessibilityNotes || '') },
+];
+
+// Step-free means a visitor can get in without climbing stairs. Strict on
+// purpose: it needs a clear statement (a ramp or elevator, or the studio
+// saying "no steps" / "wheelchair accessible" / "ground level"), and stairs
+// with nothing to get around them rule a stop out. Wide aisles alone say
+// nothing about the way in, so they don't count.
+function hasStepFreeAccess(artist) {
+  // "no elevator" / "no ramp" mention the words but mean the opposite.
+  const text = String(artist.accessibilityNotes || '')
+    .toLowerCase()
+    .replace(/\b(?:no|without|isn't an?|is no) (?:elevator|ramp)\b/g, ' ');
+  const saysNotAccessible = /not wheelchair accessible|not accessible|no wheelchair/.test(text);
+  const hasWayAroundStairs = /\bramp\b|\belevator\b|chair ?lift|\blift\b/.test(text);
+  const stairsInTheWay = /stairs required|must climb|climb (?:one|a|\d+)|flight of stairs/.test(text);
+  if (saysNotAccessible) return false;
+  if (stairsInTheWay && !hasWayAroundStairs) return false;
+  const saysStepFree =
+    /no steps|no stairs|without stairs|without steps|step-free|step free|wheelchair accessible|accessible with wheelchairs|ground[- ]level|ground floor entrance|no curbs/.test(text);
+  return hasWayAroundStairs || saysStepFree;
+}
+
+function matchesAccessibility(artist, selected) {
+  return selected.every((value) => {
+    const option = ACCESSIBILITY_OPTIONS.find((o) => o.value === value);
+    return option ? option.test(artist) : true;
+  });
+}
+
 function applyFilters() {
-  const { groupType, county, medium, search, day, newOnly } = state.filters;
+  const { groupType, county, medium, accessibility, search, day, newOnly } = state.filters;
   const searchTerm = search.trim().toLowerCase();
   return state.all.filter((artist) => {
     const matchesGroupType = groupType.length === 0 || groupType.includes(artist.groupType);
     const matchesCounty = county.length === 0 || county.includes(artist.county);
     const matchesMedium = medium.length === 0 || artistMedia(artist).some((m) => medium.includes(m));
+    const matchesAccess = accessibility.length === 0 || matchesAccessibility(artist, accessibility);
     const matchesSearch = !searchTerm || matchesSearchTerm(artist, searchTerm);
     const matchesDay = day === 'all' || (artist.aosTourDays || '').toLowerCase().includes(day.toLowerCase());
     const matchesNew = !newOnly || isFirstYear(artist);
-    return matchesGroupType && matchesCounty && matchesMedium && matchesSearch && matchesDay && matchesNew;
+    return matchesGroupType && matchesCounty && matchesMedium && matchesAccess && matchesSearch && matchesDay && matchesNew;
   }).sort(compareDirectory);
 }
 
@@ -737,8 +783,11 @@ function filterMultiSelect(container, options, activeValues, onToggle, isOpen, s
 function wireFilterMultiSelectClose() {
   document.addEventListener('click', (e) => {
     if (!state.openFilterPanel) return;
-    const openContainers =
-      state.openFilterPanel === 'county' ? [el.chipsCounty, el.chipsCountySide] : [el.chipsMedium, el.chipsMediumSide];
+    const openContainers = {
+      county: [el.chipsCounty, el.chipsCountySide],
+      medium: [el.chipsMedium, el.chipsMediumSide],
+      accessibility: [el.chipsAccess, el.chipsAccessSide],
+    }[state.openFilterPanel] || [];
     if (openContainers.includes(e.target.closest('.filter-multiselect'))) return;
     state.openFilterPanel = null;
     renderChips();
@@ -800,6 +849,25 @@ function renderChips() {
     render();
   };
 
+  const accessOptions = [
+    { value: 'all', label: 'Any accessibility' },
+    ...ACCESSIBILITY_OPTIONS.map((o) => ({ value: o.value, label: o.value })),
+  ];
+  const toggleAccess = (value) => {
+    if (value === 'all') {
+      state.filters.accessibility = [];
+    } else {
+      const set = new Set(state.filters.accessibility);
+      if (set.has(value)) set.delete(value);
+      else {
+        set.add(value);
+        track('Use Filter', { filter: 'accessibility' });
+      }
+      state.filters.accessibility = [...set];
+    }
+    renderChips();
+    render();
+  };
   const dayOptions = [
     { value: 'all', label: 'All days' },
     { value: 'Saturday', label: 'Saturday' },
@@ -820,8 +888,13 @@ function renderChips() {
     state.openFilterPanel = open ? 'medium' : null;
     renderChips();
   };
+  const setAccessOpen = (open) => {
+    state.openFilterPanel = open ? 'accessibility' : null;
+    renderChips();
+  };
   const countyOpen = state.openFilterPanel === 'county';
   const mediumOpen = state.openFilterPanel === 'medium';
+  const accessOpen = state.openFilterPanel === 'accessibility';
 
   chipSingle(el.chipsDay, dayOptions, state.filters.day, pickDay, 'chip');
   chipSingle(el.chipsDaySide, dayOptions, state.filters.day, pickDay, 'chip-side');
@@ -831,17 +904,25 @@ function renderChips() {
   updateChipRowFade();
   filterMultiSelect(el.chipsCounty, countyOptions, state.filters.county, toggleCounty, countyOpen, setCountyOpen);
   filterMultiSelect(el.chipsMedium, mediumOptions, state.filters.medium, toggleMedium, mediumOpen, setMediumOpen);
+  filterMultiSelect(el.chipsAccess, accessOptions, state.filters.accessibility, toggleAccess, accessOpen, setAccessOpen);
 
   chipColMulti(el.chipsGroupSide, groupOptions, state.filters.groupType, toggleGroupType, { withDots: true });
   filterMultiSelect(el.chipsCountySide, countyOptions, state.filters.county, toggleCounty, countyOpen, setCountyOpen);
   filterMultiSelect(el.chipsMediumSide, mediumOptions, state.filters.medium, toggleMedium, mediumOpen, setMediumOpen);
+  filterMultiSelect(el.chipsAccessSide, accessOptions, state.filters.accessibility, toggleAccess, accessOpen, setAccessOpen);
   renderFiltersToggle();
   renderSidebarSections();
 }
 
 function sidebarSectionCounts() {
-  const { groupType, county, medium, day } = state.filters;
-  return { day: day !== 'all' ? 1 : 0, group: groupType.length, county: county.length, medium: medium.length };
+  const { groupType, county, medium, accessibility, day } = state.filters;
+  return {
+    day: day !== 'all' ? 1 : 0,
+    group: groupType.length,
+    county: county.length,
+    medium: medium.length,
+    accessibility: accessibility.length,
+  };
 }
 
 // Collapsed sections still show how many filters are on inside them, so an
@@ -873,8 +954,8 @@ function wireSidebarSections() {
 // Search is always visible, so it isn't counted; this is everything inside
 // the collapsible panel.
 function activeFilterCount() {
-  const { groupType, county, medium, day, newOnly } = state.filters;
-  return groupType.length + county.length + medium.length + (day !== 'all' ? 1 : 0) + (newOnly ? 1 : 0);
+  const { groupType, county, medium, accessibility, day, newOnly } = state.filters;
+  return groupType.length + county.length + medium.length + accessibility.length + (day !== 'all' ? 1 : 0) + (newOnly ? 1 : 0);
 }
 
 function renderFiltersToggle() {
@@ -1777,7 +1858,7 @@ function wireSearchInput(inputEl, otherInputEl) {
 
 function wireResetFilters() {
   const reset = () => {
-    state.filters = { groupType: [], county: [], medium: [], search: '', day: 'all', newOnly: false };
+    state.filters = { groupType: [], county: [], medium: [], accessibility: [], search: '', day: 'all', newOnly: false };
     state.openFilterPanel = null;
     el.searchInput.value = '';
     el.searchInputSide.value = '';
