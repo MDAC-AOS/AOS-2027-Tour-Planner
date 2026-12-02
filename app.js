@@ -629,6 +629,9 @@ function hasStepFreeAccess(artist) {
   const stairsInTheWay = /stairs required|must climb|climb (?:one|a|\d+)|flight of stairs/.test(text);
   if (saysNotAccessible) return false;
   if (stairsInTheWay && !hasWayAroundStairs) return false;
+  // "...so they have to use steps" means there are times with no step-free way in,
+  // even if a ramp exists at other times.
+  if (/(?:have|has|need|needs|must) to use (?:the )?(?:steps|stairs)|(?:only|must use) (?:the )?(?:steps|stairs)/.test(text)) return false;
   const saysStepFree =
     /no steps|no stairs|without stairs|without steps|step-free|step free|wheelchair accessible|accessible with wheelchairs|ground[- ]level|ground floor entrance|no curbs/.test(text);
   return hasWayAroundStairs || saysStepFree;
