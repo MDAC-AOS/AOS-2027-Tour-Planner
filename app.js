@@ -614,6 +614,12 @@ const ACCESSIBILITY_OPTIONS = [
 // with nothing to get around them rule a stop out. Wide aisles alone say
 // nothing about the way in, so they don't count.
 function hasStepFreeAccess(artist) {
+  // The registration form asks directly: "Yes ..." / "Partly ..." / "No ...".
+  // When a studio or venue answered, that answer decides. Older listings
+  // (no answer yet) fall back to reading their accessibility notes.
+  const answer = String(artist.stepFreeAnswer || '').trim().toLowerCase();
+  if (answer.startsWith('yes')) return true;
+  if (answer.startsWith('partly') || answer.startsWith('no')) return false;
   // "no elevator" / "no ramp" mention the words but mean the opposite.
   // A ramp or lift that only exists "on request" or "might be" there isn't a
   // step-free way in, so those mentions are dropped before checking.

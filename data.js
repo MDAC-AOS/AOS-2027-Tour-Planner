@@ -64,6 +64,7 @@ const HEADER_FIELD_MAP = {
   studiogroupartistnames: 'studioGroupArtistNames',
   mediarepresented: 'mediaRepresented',
   logourl: 'logoUrl',
+  stepfreeanswer: 'stepFreeAnswer',
 };
 
 function normalizeHeader(text) {
