@@ -13,9 +13,20 @@ const ANALYTICS_DOMAIN = 'directory.artistopenstudios.com';
 const ANALYTICS_ENDPOINT = 'https://plausible.io/api/event';
 const ANALYTICS_QUEUE_KEY = 'aosAnalyticsQueueV1';
 const ANALYTICS_QUEUE_MAX = 200;
+// Set on a device belonging to someone who works on the app, so their visits
+// stay out of the numbers. Toggled by tapping the privacy line 5 times.
+const ANALYTICS_OPT_OUT_KEY = 'aosDontCount';
+
+function analyticsOptedOut() {
+  try {
+    return localStorage.getItem(ANALYTICS_OPT_OUT_KEY) === '1';
+  } catch (err) {
+    return false;
+  }
+}
 
 function analyticsEnabled() {
-  return window.location.hostname === ANALYTICS_DOMAIN && navigator.doNotTrack !== '1';
+  return window.location.hostname === ANALYTICS_DOMAIN && navigator.doNotTrack !== '1' && !analyticsOptedOut();
 }
 
 function readAnalyticsQueue() {
@@ -89,3 +100,32 @@ function flushAnalyticsQueue() {
 }
 
 window.addEventListener('online', flushAnalyticsQueue);
+
+// Five quick taps on the privacy line turns counting off (or back on) for
+// this device. It works in the installed app too, which has no address bar.
+let privacyTapCount = 0;
+let privacyTapTimer = null;
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest || !event.target.closest('.privacy-note')) return;
+  privacyTapCount += 1;
+  clearTimeout(privacyTapTimer);
+  privacyTapTimer = setTimeout(() => { privacyTapCount = 0; }, 1500);
+  if (privacyTapCount < 5) return;
+  privacyTapCount = 0;
+  const turnOff = !analyticsOptedOut();
+  try {
+    if (turnOff) {
+      localStorage.setItem(ANALYTICS_OPT_OUT_KEY, '1');
+      writeAnalyticsQueue([]);
+    } else {
+      localStorage.removeItem(ANALYTICS_OPT_OUT_KEY);
+    }
+  } catch (err) {
+    window.alert('This device could not save that setting.');
+    return;
+  }
+  window.alert(turnOff
+    ? "Visits from this device are no longer counted."
+    : "Visits from this device are counted again.");
+});

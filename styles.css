@@ -1545,6 +1545,11 @@ main {
   font-size: 0.74rem;
   line-height: 1.55;
   color: rgba(37, 53, 81, 0.6);
+  /* Tapping this line 5 times turns counting off (see analytics.js), so
+     quick taps shouldn't select the text or zoom the page. */
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
 /* Narrow layout: a quiet line at the very bottom of the page. The wide
