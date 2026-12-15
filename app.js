@@ -826,7 +826,7 @@ function renderChips() {
       if (set.has(value)) set.delete(value);
       else {
         set.add(value);
-        track('Use Filter', { filter: 'group type' });
+        track('Use Filter', { filter: 'group type', choice: value });
       }
       state.filters.groupType = [...set];
     }
@@ -841,7 +841,7 @@ function renderChips() {
       if (set.has(value)) set.delete(value);
       else {
         set.add(value);
-        track('Use Filter', { filter: 'county' });
+        track('Use Filter', { filter: 'county', choice: value });
       }
       state.filters.county = [...set];
     }
@@ -856,7 +856,7 @@ function renderChips() {
       if (set.has(value)) set.delete(value);
       else {
         set.add(value);
-        track('Use Filter', { filter: 'medium' });
+        track('Use Filter', { filter: 'medium', choice: value });
       }
       state.filters.medium = [...set];
     }
@@ -876,7 +876,7 @@ function renderChips() {
       if (set.has(value)) set.delete(value);
       else {
         set.add(value);
-        track('Use Filter', { filter: 'accessibility' });
+        track('Use Filter', { filter: 'accessibility', choice: value });
       }
       state.filters.accessibility = [...set];
     }
@@ -891,7 +891,7 @@ function renderChips() {
   const pickDay = (value) => {
     if (state.filters.day === value) return;
     state.filters.day = value;
-    if (value !== 'all') track('Use Filter', { filter: 'day' });
+    if (value !== 'all') track('Use Filter', { filter: 'day', choice: value });
     renderChips();
     render();
   };
@@ -1659,7 +1659,7 @@ function requestAdd(id) {
 function commitDay(day) {
   if (state.pending === null) return;
   const added = findArtist(state.pending);
-  track('Add to My Day', { type: added ? added.groupType : 'unknown', day });
+  track('Add to My Day', { type: added ? added.groupType : 'unknown', name: added ? displayName(added) : 'unknown', day });
   state.plan = state.plan.concat({ id: state.pending, day });
   state.planDay = day;
   state.pending = null;

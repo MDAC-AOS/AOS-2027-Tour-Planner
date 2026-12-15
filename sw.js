@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aos-tour-shell-v78';
+const CACHE_NAME = 'aos-tour-shell-v79';
 const APP_SHELL = [
   './',
   './index.html',
