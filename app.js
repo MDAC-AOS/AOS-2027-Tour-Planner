@@ -425,64 +425,6 @@ function findArtist(id) {
   return state.all.find((a) => a.id === id);
 }
 
-// Everything the UI derives from Registration Category, computed once so
-// the three call sites below (name, card, detail view) can't drift out of
-// sync with each other if this logic ever needs to change.
-function listingMeta(artist) {
-  const category = (artist.registrationCategory || '').trim().toLowerCase();
-  const isArtistGroup = category === 'artist group';
-  const showsVenueName =
-    isArtistGroup || category === 'gallery' || category === 'gallery-tier sponsor' || category === 'museum';
-  // Museums don't answer the media question; the other four types do.
-  const showsMedia = category !== 'museum';
-  return {
-    showsVenueName,
-    // Galleries can be studio groups too (Gallery 209 is registered as a
-    // gallery but lists its member artists), so they show the list as well.
-    memberNames: isArtistGroup || category === 'gallery' || category === 'gallery-tier sponsor' ? (artist.groupMemberNames || []) : [],
-    media: showsMedia ? [...new Set([...(artist.mediums || []), ...(artist.mediaRepresented || [])])] : [],
-  };
-}
-
-// Artist Group / Gallery / Museum entries always collect a point-of-contact
-// Full Name on the form too, so presence alone can't be used to decide which
-// name to show — Registration Category decides instead.
-function displayName(artist) {
-  if (listingMeta(artist).showsVenueName) {
-    return artist.studioVenueName || artist.fullName || 'Untitled Listing';
-  }
-  return artist.fullName || artist.studioVenueName || 'Untitled Listing';
-}
-
-function slugify(text) {
-  return String(text)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-// A stable ID derived from name + county, so it survives across page loads
-// and stays valid in a shared "My Day" link even if the underlying sheet's
-// row order changes (unlike an array-index ID, which would silently point
-// at a different artist if a row above it were ever deleted or reordered).
-function deriveArtistId(artist) {
-  return slugify(`${displayName(artist)}-${artist.county || ''}`) || 'listing';
-}
-
-// Two rows can legitimately produce the same name+county slug (e.g. a
-// data-entry duplicate); appending a counter for repeats keeps every ID
-// unique so two different listings never collide onto one detail page.
-function assignArtistIds(artists) {
-  const seen = new Map();
-  artists.forEach((artist) => {
-    const base = deriveArtistId(artist);
-    const count = seen.get(base) || 0;
-    seen.set(base, count + 1);
-    artist.id = count === 0 ? base : `${base}-${count + 1}`;
-  });
-}
-
 // ---------- card rendering ----------
 
 function cardTemplate(artist) {
@@ -1157,6 +1099,7 @@ function planStopRow(artist, index, prevArtist, day, total) {
 
 function buildShareUrl(day, ids) {
   const url = new URL(window.location.href);
+  url.pathname = '/';
   url.search = '';
   url.searchParams.set('shareDay', day);
   url.searchParams.set('stops', ids.join(','));
@@ -1486,6 +1429,7 @@ function clearArtistParamFromUrl() {
 
 function detailShareUrl(id) {
   const url = new URL(window.location.href);
+  url.pathname = '/';
   url.search = '';
   url.searchParams.set('artist', id);
   return url.toString();
@@ -1594,8 +1538,62 @@ function wireDetailTopbar() {
   el.detailOverlay.addEventListener('scroll', updateDetailTopbarSolid, { passive: true });
 }
 
+// ---------- page title, description and canonical address (for search) ----------
+
+const SITE_ORIGIN = 'https://directory.artistopenstudios.com';
+const EMAIL_PATTERN = /[\w.+-]+\s*@\s*[\w-]+\.[\w.-]+/;
+// The home page's own title and description, to put back when a listing closes.
+let homePageMeta = null;
+
+function listingTitle(artist) {
+  const media = listingMeta(artist).media;
+  let kind = artist.groupType;
+  // Individual artists are described by medium. Past two, a list of media is
+  // too long for a title, so "Artist" stands in.
+  if (kind === 'Artist' && media.length >= 1 && media.length <= 2) kind = media.join(' & ');
+  const about = [kind, artist.county].filter(Boolean).join(', ');
+  return `${displayName(artist)} · ${about} · AOS Tour 2027`;
+}
+
+// The first sentence of the bio, plus the next when the first is very short.
+// A sentence containing an email address is left out.
+function listingDescription(artist) {
+  const sentences = String(artist.artistBio || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/([.!?]["”’)]?) /g, '$1\n')
+    .split('\n')
+    .filter((sentence) => sentence && !EMAIL_PATTERN.test(sentence));
+  let text = '';
+  for (const sentence of sentences) {
+    text = text ? `${text} ${sentence}` : sentence;
+    if (text.length >= 70) break;
+  }
+  if (!text) return `${displayName(artist)} is part of the Artist Open Studios Tour, April 3–4, 2027, in Maryland.`;
+  return bioExcerpt(text, 160);
+}
+
+function updatePageMeta(artist) {
+  const description = document.querySelector('meta[name="description"]');
+  if (!homePageMeta) homePageMeta = { title: document.title, description: description.content };
+  // An installed app shows the page title in its window bar, so it stays put.
+  document.title = artist && !isRunningStandalone() ? listingTitle(artist) : homePageMeta.title;
+  description.content = artist ? listingDescription(artist) : homePageMeta.description;
+
+  // One address per page: /index.html and short sign addresses all count as
+  // "/" or "/?artist=<id>".
+  let canonical = document.querySelector('link[rel="canonical"]');
+  if (!canonical) {
+    canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    document.head.appendChild(canonical);
+  }
+  canonical.href = artist ? `${SITE_ORIGIN}/?artist=${artist.id}` : `${SITE_ORIGIN}/`;
+}
+
 function renderDetail() {
   const artist = state.detailId !== null ? findArtist(state.detailId) : null;
+  updatePageMeta(artist);
   el.detailOverlay.hidden = !artist;
   if (!artist) {
     el.detailBody.innerHTML = '';

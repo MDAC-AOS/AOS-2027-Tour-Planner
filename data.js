@@ -203,7 +203,7 @@ function deriveVeteranLabel(raw) {
 // misfiring on names like "Macy" or "Mack" that merely start with "Mac".
 // Names in NOT_MAC_PREFIX start with "Mac" but aren't Mac-prefixed surnames
 // (Machado is Mach-ado, not Mac-Hado), so they get plain capitalization.
-const NOT_MAC_PREFIX = new Set(['machinchick', 'machado', 'machin']);
+const NOT_MAC_PREFIX = new Set(['machinchick', 'machado', 'machin', 'mackey']);
 
 function titleCaseWord(word) {
   if (!word) return word;
@@ -287,4 +287,71 @@ async function loadArtists() {
         veteranLabel: deriveVeteranLabel(record.tourParticipationCount),
       };
     });
+}
+
+// ---------- listing names and addresses ----------
+// Used by the app and by the sitemap (netlify/functions/sitemap.mjs), so both
+// always build the same ?artist= address for a listing.
+
+// Everything the UI derives from Registration Category, computed once so
+// the three call sites below (name, card, detail view) can't drift out of
+// sync with each other if this logic ever needs to change.
+function listingMeta(artist) {
+  const category = (artist.registrationCategory || '').trim().toLowerCase();
+  const isArtistGroup = category === 'artist group';
+  const showsVenueName =
+    isArtistGroup || category === 'gallery' || category === 'gallery-tier sponsor' || category === 'museum';
+  // Museums don't answer the media question; the other four types do.
+  const showsMedia = category !== 'museum';
+  return {
+    showsVenueName,
+    // Galleries can be studio groups too (Gallery 209 is registered as a
+    // gallery but lists its member artists), so they show the list as well.
+    memberNames: isArtistGroup || category === 'gallery' || category === 'gallery-tier sponsor' ? (artist.groupMemberNames || []) : [],
+    media: showsMedia ? [...new Set([...(artist.mediums || []), ...(artist.mediaRepresented || [])])] : [],
+  };
+}
+
+// Artist Group / Gallery / Museum entries always collect a point-of-contact
+// Full Name on the form too, so presence alone can't be used to decide which
+// name to show — Registration Category decides instead.
+function displayName(artist) {
+  if (listingMeta(artist).showsVenueName) {
+    return artist.studioVenueName || artist.fullName || 'Untitled Listing';
+  }
+  return artist.fullName || artist.studioVenueName || 'Untitled Listing';
+}
+
+function slugify(text) {
+  return String(text)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// A stable ID derived from name + county, so it survives across page loads
+// and stays valid in a shared "My Day" link even if the underlying sheet's
+// row order changes (unlike an array-index ID, which would silently point
+// at a different artist if a row above it were ever deleted or reordered).
+function deriveArtistId(artist) {
+  return slugify(`${displayName(artist)}-${artist.county || ''}`) || 'listing';
+}
+
+// Two rows can legitimately produce the same name+county slug (e.g. a
+// data-entry duplicate); appending a counter for repeats keeps every ID
+// unique so two different listings never collide onto one detail page.
+function assignArtistIds(artists) {
+  const seen = new Map();
+  artists.forEach((artist) => {
+    const base = deriveArtistId(artist);
+    const count = seen.get(base) || 0;
+    seen.set(base, count + 1);
+    artist.id = count === 0 ? base : `${base}-${count + 1}`;
+  });
+}
+
+// Lets the sitemap function load this file. Browsers have no `module`.
+if (typeof module !== 'undefined') {
+  module.exports = { loadArtists, assignArtistIds };
 }
