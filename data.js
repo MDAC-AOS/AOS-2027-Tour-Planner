@@ -289,9 +289,10 @@ async function loadArtists() {
     });
 }
 
-// ---------- listing names and addresses ----------
-// Used by the app and by the sitemap (netlify/functions/sitemap.mjs), so both
-// always build the same ?artist= address for a listing.
+// ---------- listing names, addresses and search wording ----------
+// Used by the app, the sitemap (netlify/functions/sitemap.mjs) and the page
+// titles written by the server (netlify/edge-functions/listing-meta.js), so all
+// three always agree.
 
 // Everything the UI derives from Registration Category, computed once so
 // the three call sites below (name, card, detail view) can't drift out of
@@ -351,7 +352,74 @@ function assignArtistIds(artists) {
   });
 }
 
-// Lets the sitemap function load this file. Browsers have no `module`.
+// A listing's ?artist= value or short sign address (/jen-sterling). The short
+// one is the name alone, and only works when no two listings share it.
+function findListing(artists, slug) {
+  if (!slug) return null;
+  const byId = artists.find((a) => a.id === slug);
+  if (byId) return byId;
+  const matches = artists.filter((a) => slugify(displayName(a)) === slug);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function bioExcerpt(bio, maxLength = 140) {
+  const text = (bio || '').trim();
+  if (text.length <= maxLength) return text;
+  const truncated = text.slice(0, maxLength);
+  const lastSpace = truncated.lastIndexOf(' ');
+  return `${truncated.slice(0, lastSpace > 0 ? lastSpace : maxLength)}…`;
+}
+
+const SITE_ORIGIN = 'https://directory.artistopenstudios.com';
+const EMAIL_PATTERN = /[\w.+-]+\s*@\s*[\w-]+\.[\w.-]+/;
+
+function listingTitle(artist) {
+  const media = listingMeta(artist).media;
+  let kind = artist.groupType;
+  // Individual artists are described by medium. Past two, a list of media is
+  // too long for a title, so "Artist" stands in.
+  if (kind === 'Artist' && media.length >= 1 && media.length <= 2) kind = media.join(' & ');
+  const about = [kind, artist.county].filter(Boolean).join(', ');
+  return `${displayName(artist)} · ${about} · AOS Tour 2027`;
+}
+
+// The first sentence of the bio, plus the next when the first is very short.
+// A sentence containing an email address is left out.
+function listingDescription(artist) {
+  let paragraphs = String(artist.artistBio || '').split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  // An opening "NOTE: We will be open 10-4" isn't a description. The note
+  // saying a museum isn't an official participant stays.
+  if (paragraphs.length > 1 && /^note\b/i.test(paragraphs[0]) && !/participant/i.test(paragraphs[0])) {
+    paragraphs = paragraphs.slice(1);
+  }
+  const sentences = paragraphs
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .replace(/([.!?]["”’)]?) /g, '$1\n')
+    .split('\n')
+    .filter((sentence) => sentence && !EMAIL_PATTERN.test(sentence));
+  let text = '';
+  for (const sentence of sentences) {
+    text = text ? `${text} ${sentence}` : sentence;
+    if (text.length >= 70) break;
+  }
+  if (!text) return `${displayName(artist)} is part of the Artist Open Studios Tour, April 3–4, 2027, in Maryland.`;
+  return bioExcerpt(text, 160);
+}
+
+// How the server functions load this file: the sitemap through `module`, the
+// edge function (which has no `module`) through globalThis.
+const AOS_LISTINGS = {
+  loadArtists,
+  assignArtistIds,
+  findListing,
+  displayName,
+  listingTitle,
+  listingDescription,
+  SITE_ORIGIN,
+  EMAIL_PATTERN,
+};
+globalThis.AOSListings = AOS_LISTINGS;
 if (typeof module !== 'undefined') {
-  module.exports = { loadArtists, assignArtistIds };
+  module.exports = AOS_LISTINGS;
 }

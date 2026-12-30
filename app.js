@@ -162,14 +162,6 @@ function savePlanToStorage() {
 
 // ---------- shared helpers ----------
 
-function bioExcerpt(bio, maxLength = 140) {
-  const text = (bio || '').trim();
-  if (text.length <= maxLength) return text;
-  const truncated = text.slice(0, maxLength);
-  const lastSpace = truncated.lastIndexOf(' ');
-  return `${truncated.slice(0, lastSpace > 0 ? lastSpace : maxLength)}…`;
-}
-
 // Shown when a listing's own photo fails to load (most often: offline —
 // see sw.js, real photo URLs are never cached). Deliberately not the
 // branded placeholder image below: if many listings' photos fail at once
@@ -1540,42 +1532,20 @@ function wireDetailTopbar() {
 
 // ---------- page title, description and canonical address (for search) ----------
 
-const SITE_ORIGIN = 'https://directory.artistopenstudios.com';
-const EMAIL_PATTERN = /[\w.+-]+\s*@\s*[\w-]+\.[\w.-]+/;
 // The home page's own title and description, to put back when a listing closes.
 let homePageMeta = null;
 
-function listingTitle(artist) {
-  const media = listingMeta(artist).media;
-  let kind = artist.groupType;
-  // Individual artists are described by medium. Past two, a list of media is
-  // too long for a title, so "Artist" stands in.
-  if (kind === 'Artist' && media.length >= 1 && media.length <= 2) kind = media.join(' & ');
-  const about = [kind, artist.county].filter(Boolean).join(', ');
-  return `${displayName(artist)} · ${about} · AOS Tour 2027`;
-}
-
-// The first sentence of the bio, plus the next when the first is very short.
-// A sentence containing an email address is left out.
-function listingDescription(artist) {
-  const sentences = String(artist.artistBio || '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/([.!?]["”’)]?) /g, '$1\n')
-    .split('\n')
-    .filter((sentence) => sentence && !EMAIL_PATTERN.test(sentence));
-  let text = '';
-  for (const sentence of sentences) {
-    text = text ? `${text} ${sentence}` : sentence;
-    if (text.length >= 70) break;
-  }
-  if (!text) return `${displayName(artist)} is part of the Artist Open Studios Tour, April 3–4, 2027, in Maryland.`;
-  return bioExcerpt(text, 160);
-}
-
 function updatePageMeta(artist) {
+  const title = document.querySelector('title');
   const description = document.querySelector('meta[name="description"]');
-  if (!homePageMeta) homePageMeta = { title: document.title, description: description.content };
+  // The page may arrive with a listing's wording already written into it (see
+  // netlify/edge-functions/listing-meta.js). data-home keeps the home page's.
+  if (!homePageMeta) {
+    homePageMeta = {
+      title: isRunningStandalone() ? 'Plan Your Day' : title.dataset.home || document.title,
+      description: description.dataset.home || description.content,
+    };
+  }
   // An installed app shows the page title in its window bar, so it stays put.
   document.title = artist && !isRunningStandalone() ? listingTitle(artist) : homePageMeta.title;
   description.content = artist ? listingDescription(artist) : homePageMeta.description;
@@ -2172,16 +2142,8 @@ function wireGalleryScrollSync(root) {
 // The short address is a listing's name-only slug, or its full id when two
 // listings would share a name. A path link — or any link carrying src=qr —
 // counts as a scan of that listing's sign.
-function shortListingSlug(artist) {
-  return slugify(displayName(artist));
-}
-
 function findArtistBySlug(slug) {
-  if (!slug) return null;
-  const byId = state.all.find((a) => a.id === slug);
-  if (byId) return byId;
-  const matches = state.all.filter((a) => shortListingSlug(a) === slug);
-  return matches.length === 1 ? matches[0] : null;
+  return findListing(state.all, slug);
 }
 
 function readLinkedListing() {
