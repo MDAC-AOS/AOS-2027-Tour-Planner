@@ -1953,7 +1953,7 @@ function maybeShowInstallBanner() {
   if (!platform) return;
 
   if (platform === 'ios') {
-    el.installBannerText.textContent = 'Install this app: tap your browser\'s Share icon (square with an arrow), then "Add to Home Screen."';
+    el.installBannerText.textContent = 'Install this app: tap the Share icon (square with an arrow), then "Add to Home Screen." No Share icon? Tap the three dots (•••) first.';
     el.installBannerAction.hidden = true;
   } else if (deferredInstallPrompt) {
     el.installBannerText.textContent = platform === 'desktop'
